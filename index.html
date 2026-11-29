@@ -203,7 +203,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
 <div id="scr"><div id="bg"></div><div id="sbd"><div id="pgs"></div><div id="dots"></div><div id="dock"></div></div><div id="tray"></div><div id="appl"></div><div id="lock"></div><div id="setup"></div><div id="sbar"></div><div id="off"></div></div>
 <div id="home"><i></i></div></div>
 <script>
-const WORKER_URL='';
+const WORKER_URL='https://api-ios-app-update-15c2.n4105806.workers.dev/';
 const $=s=>document.querySelector(s);
 const E=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!==undefined)e.innerHTML=h;return e};
 const LS={g(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},s(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},r(k){try{localStorage.removeItem(k)}catch(e){}}};
