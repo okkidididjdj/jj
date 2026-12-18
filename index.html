@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Эхо Коридоров — Хоррор</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; background: #07080b; color: #e2e8f0; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .hud {
+    position: fixed; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    pointer-events: none; z-index: 10;
+  }
+  .chip {
+    background: rgba(15, 20, 28, 0.78); border: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(8px); padding: 7px 12px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px;
+  }
+  .bar { width: 84px; height: 7px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: #38bdf8; transition: width 0.1s; }
+  .bar.stam > i { background: #34d399; }
+  .hud-btn {
+    pointer-events: auto; background: rgba(20,26,36,0.9); color: #e2e8f0;
+    border: 1px solid rgba(255,255,255,0.16); padding: 7px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .msg {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 12, 16, 0.85); border: 1px solid rgba(255,255,255,0.14);
+    padding: 9px 16px; border-radius: 12px; font-size: 13px; color: #f8fafc;
+    pointer-events: none; opacity: 0; transition: opacity 0.25s; text-align: center; max-width: 90vw;
+  }
+  .msg.show { opacity: 1; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(5, 6, 9, 0.88);
+    display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px;
+  }
+  .card {
+    max-width: 420px; width: 100%; background: #10151e; border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .card h1 { font-size: 24px; letter-spacing: 0.5px; }
+  .card p { font-size: 13px; line-height: 1.55; color: #94a3b8; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; color: #cbd5e1; }
+  .keys div { background: rgba(255,255,255,0.05); padding: 8px 10px; border-radius: 10px; }
+  .btn {
+    background: #dc2626; color: #fff; border: none; border-radius: 12px;
+    padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .btn:hover { background: #ef4444; }
+  .touch-pad {
+    position: fixed; bottom: 16px; left: 16px; right: 16px;
+    display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 15;
+  }
+  @media (pointer: coarse) { .touch-pad { display: flex; } }
+  .joy {
+    width: 112px; height: 112px; border-radius: 50%; background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.18); pointer-events: auto; position: relative;
+  }
+  .joy-knob {
+    width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.35);
+    position: absolute; left: 34px; top: 34px;
+  }
+  .t-actions { display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+  .t-btn {
+    width: 66px; height: 48px; border-radius: 14px; background: rgba(20,26,38,0.85);
+    color: #fff; border: 1px solid rgba(255,255,255,0.2); font-size: 11px; font-weight: 700;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div class="chip">📄 <span id="hudNotes">0 / 6</span></div>
+    <div class="chip">🔦 <span class="bar"><i id="hudBat" style="width:100%"></i></span></div>
+    <div class="chip">💨 <span class="bar stam"><i id="hudStam" style="width:100%"></i></span></div>
+    <div class="chip" id="hudHide" style="display:none">🚪 В шкафу</div>
+  </div>
+  <div style="display:flex;gap:6px">
+    <button class="hud-btn" id="btnLight">Фонарь [F]</button>
+    <button class="hud-btn" id="btnMute">🔊</button>
+  </div>
+</div>
+
+<div class="msg" id="msg"></div>
+
+<div class="touch-pad">
+  <div class="joy" id="joy"><div class="joy-knob" id="joyKnob"></div></div>
+  <div class="t-actions">
+    <button class="t-btn" id="tAct">ДЕЙСТВ.</button>
+    <button class="t-btn" id="tRun">БЕГ</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="card">
+    <h1 id="ovTitle">🕯️ Эхо Коридоров</h1>
+    <p id="ovText">
+      Собери все <b>6 записок</b> в тёмном блоке и вернись к <b>выходу (E)</b>. Оно слышит бег и видит луч фонаря. Если рядом — прячься в <b>шкаф (E)</b> и выключи свет.
+    </p>
+    <div class="keys">
+      <div><b>WASD / Стрелки</b> — идти</div>
+      <div><b>Shift</b> — бежать (шум)</div>
+      <div><b>F</b> — фонарь</div>
+      <div><b>E</b> — взять / шкаф / выход</div>
+    </div>
+    <button class="btn" id="btnStart">Войти в темноту</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const TILE = 48;
+
+// 0: пол, 1: стена, 2: шкаф, 3: выход
+const MAP = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,2,0,0,0,1,0,0,0,0,0,2,0,0,0,3,1],
+  [1,0,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,0,1],
+  [1,0,1,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,1,1],
+  [1,0,1,1,1,0,1,1,1,1,1,0,1,1,1,0,1,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,1],
+  [1,2,1,1,0,1,1,0,1,2,1,1,0,1,1,0,0,0,0,1],
+  [1,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0,2,1,0,1],
+  [1,0,1,1,1,0,1,1,1,0,1,1,1,1,0,1,1,1,0,1],
+  [1,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+];
+
+const NOTE_TEXTS = [
+  '«Оно не смотрит — оно прислушивается к шагам.»',
+  '«Батарейки садятся быстрее, когда стоишь в тени.»',
+  '«Шкаф спасает, только если зайти до того, как оно увидит луч.»',
+  '«Выход в верхнем правом углу. Не включай свет на пороге.»',
+  '«Пульс выдаёт страх, но бежать в панике — худший выбор.»',
+  '«Последняя страница пуста. За спиной кто-то дышит.»'
+];
+
+// Процедурный звук (Web Audio API)
+const Sound = {
+  ctx: null, muted: false, hbTimer: 0,
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  toggle() {
+    this.muted = !this.muted;
+    document.getElementById('btnMute').textContent = this.muted ? '🔇' : '🔊';
+  },
+  click() {
+    if (this.muted || !this.ctx) return;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.frequency.value = 950; g.gain.setValueAtTime(0.05, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.04);
+    o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.04);
+  },
+  pickup() {
+    if (this.muted || !this.ctx) return;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(520, this.ctx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.18);
+    g.gain.setValueAtTime(0.08, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.19);
+    o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.19);
+  },
+  heartbeat(dt, intensity) {
+    if (this.muted || !this.ctx || intensity <= 0.05) return;
+    this.hbTimer -= dt * (1.1 + intensity * 2.4);
+    if (this.hbTimer <= 0) {
+      this.hbTimer = 1;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(68, this.ctx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(36, this.ctx.currentTime + 0.14);
+      g.gain.setValueAtTime(0.14 * intensity, this.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+      o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.15);
+    }
+  },
+  jumpscare() {
+    if (this.muted || !this.ctx) return;
+    [140, 203, 311, 520].forEach(freq => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.07, this.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.55);
+      o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.55);
+    });
+  }
+};
+
+let state = null;
+const keys = {};
+let mouse = { x: 0, y: 0, active: false };
+let msgTimer = 0;
+
+function showMsg(text, dur = 2.6) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.classList.add('show');
+  msgTimer = dur;
+}
+
+function resetGame() {
+  const noteCoords = [[2,1],[7,1],[13,1],[3,7],[12,7],[17,9]];
+  const batCoords = [[6,3],[15,5],[9,9]];
+  state = {
+    running: true,
+    shake: 0,
+    fear: 0,
+    player: { x: 1.5 * TILE, y: 1.5 * TILE, angle: 0, stamina: 100, battery: 100, lightOn: true, hidden: false, hideSpot: null },
+    monster: { x: 18.2 * TILE, y: 9.2 * TILE, alert: 0, huntTimer: 0, vx: 0, vy: 0 },
+    notes: noteCoords.map(([gx, gy], i) => ({ x: (gx + 0.5) * TILE, y: (gy + 0.5) * TILE, collected: false, text: NOTE_TEXTS[i] })),
+    batteries: batCoords.map(([gx, gy]) => ({ x: (gx + 0.5) * TILE, y: (gy + 0.5) * TILE, taken: false })),
+    exitOpen: false
+  };
+  document.getElementById('overlay').classList.add('hidden');
+  showMsg('Найди все 6 записок и доберись до выхода.');
+}
+
+function isSolid(px, py) {
+  const r = 12;
+  const pts = [[px-r,py-r],[px+r,py-r],[px-r,py+r],[px+r,py+r]];
+  for (const [x,y] of pts) {
+    const gx = Math.floor(x / TILE), gy = Math.floor(y / TILE);
+    if (!MAP[gy] || MAP[gy][gx] === 1) return true;
+  }
+  return false;
+}
+
+function hasLineOfSight(x1, y1, x2, y2) {
+  const dist = Math.hypot(x2 - x1, y2 - y1);
+  const steps = Math.ceil(dist / 12);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const gx = Math.floor((x1 + (x2 - x1) * t) / TILE);
+    const gy = Math.floor((y1 + (y2 - y1) * t) / TILE);
+    if (!MAP[gy] || MAP[gy][gx] === 1) return false;
+  }
+  return true;
+}
+
+function interact() {
+  if (!state || !state.running) return;
+  const p = state.player;
+  Sound.init();
+
+  if (p.hidden) {
+    p.hidden = false;
+    p.hideSpot = null;
+    Sound.click();
+    showMsg('Ты вышел из шкафа.');
+    return;
+  }
+
+  // Шкаф рядом?
+  const gx = Math.floor(p.x / TILE), gy = Math.floor(p.y / TILE);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (MAP[gy + dy] && MAP[gy + dy][gx + dx] === 2) {
+        const cx = (gx + dx + 0.5) * TILE, cy = (gy + dy + 0.5) * TILE;
+        if (Math.hypot(p.x - cx, p.y - cy) < TILE * 1.25) {
+          p.hidden = true;
+          p.hideSpot = { x: cx, y: cy };
+          p.lightOn = false;
+          Sound.click();
+          showMsg('Ты спрятался в шкафу. Нажми E, чтобы выйти.');
+          return;
+        }
+      }
+    }
+  }
+
+  // Выход
+  const collected = state.notes.filter(n => n.collected).length;
+  if (MAP[gy] && MAP[gy][gx] === 3) {
+    if (collected >= state.notes.length) {
+      endGame(true, 'Ты выбрался из блока с шестью записками. На этот раз.');
+    } else {
+      showMsg(`Выход заперт. Нужно записок: ${collected}/${state.notes.length}.`);
+    }
+  }
+}
+
+function endGame(win, text) {
+  state.running = false;
+  if (!win) { state.shake = 22; Sound.jumpscare(); }
+  document.getElementById('ovTitle').textContent = win ? '🕯️ Ты выжил' : '👁️ Тебя нашли';
+  document.getElementById('ovText').textContent = text;
+  document.getElementById('btnStart').textContent = 'Сыграть снова';
+  document.getElementById('overlay').classList.remove('hidden');
+}
+
+function update(dt) {
+  if (msgTimer > 0) {
+    msgTimer -= dt;
+    if (msgTimer <= 0) document.getElementById('msg').classList.remove('show');
+  }
+  if (!state || !state.running) return;
+
+  const p = state.player, m = state.monster;
+
+  // Движение
+  let ix = 0, iy = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+  if (joyVec.x || joyVec.y) { ix = joyVec.x; iy = joyVec.y; }
+
+  const mag = Math.hypot(ix, iy);
+  if (mag > 1) { ix /= mag; iy /= mag; }
+
+  const wantsRun = (keys['ShiftLeft'] || keys['ShiftRight'] || touchRun) && mag > 0.15 && !p.hidden && p.stamina > 2;
+  const speed = wantsRun ? 175 : 108;
+
+  if (!p.hidden && mag > 0.05) {
+    const nx = p.x + ix * speed * dt;
+    const ny = p.y + iy * speed * dt;
+    if (!isSolid(nx, p.y)) p.x = nx;
+    if (!isSolid(p.x, ny)) p.y = ny;
+    p.stamina = wantsRun ? Math.max(0, p.stamina - 32 * dt) : Math.min(100, p.stamina + 14 * dt);
+  } else {
+    p.stamina = Math.min(100, p.stamina + 20 * dt);
+  }
+
+  // Направление фонаря
+  if (mouse.active) {
+    const camX = p.x - canvas.clientWidth / 2;
+    const camY = p.y - canvas.clientHeight / 2;
+    p.angle = Math.atan2(mouse.y + camY - p.y, mouse.x + camX - p.x);
+  } else if (mag > 0.15) {
+    p.angle = Math.atan2(iy, ix);
+  }
+
+  // Батарея фонаря
+  if (p.lightOn && !p.hidden) {
+    p.battery = Math.max(0, p.battery - 4.2 * dt);
+    if (p.battery <= 0) { p.lightOn = false; showMsg('Батарейка села!'); }
+  } else {
+    p.battery = Math.min(100, p.battery + 1.4 * dt);
+  }
+
+  // Подбор записок и батареек
+  state.notes.forEach(n => {
+    if (!n.collected && Math.hypot(p.x - n.x, p.y - n.y) < 28) {
+      n.collected = true;
+      Sound.pickup();
+      const cnt = state.notes.filter(x => x.collected).length;
+      showMsg(`Записка ${cnt}/6: ${n.text}`, 3.8);
+    }
+  });
+  state.batteries.forEach(b => {
+    if (!b.taken && Math.hypot(p.x - b.x, p.y - b.y) < 28) {
+      b.taken = true;
+      p.battery = Math.min(100, p.battery + 45);
+      Sound.pickup();
+      showMsg('Батарейка заряжена (+45%).');
+    }
+  });
+
+  // ИИ монстра
+  const distToPlayer = Math.hypot(p.x - m.x, p.y - m.y);
+  const los = !p.hidden && distToPlayer < 360 && hasLineOfSight(m.x, m.y, p.x, p.y);
+  const noise = (!p.hidden && wantsRun && distToPlayer < 320) || (p.lightOn && los && distToPlayer < 290);
+
+  if (los && (p.lightOn || distToPlayer < 130)) {
+    m.alert = Math.min(1, m.alert + dt * 1.4);
+    m.huntTimer = 4.2;
+  } else if (noise) {
+    m.alert = Math.min(1, m.alert + dt * 0.9);
+    m.huntTimer = Math.max(m.huntTimer, 2.2);
+  } else {
+    m.huntTimer = Math.max(0, m.huntTimer - dt);
+    m.alert = Math.max(0, m.alert - dt * 0.35);
+  }
+
+  const notesLeft = state.notes.filter(n => !n.collected).length;
+  const baseSpeed = 62 + (6 - notesLeft) * 8;
+  const mSpeed = m.huntTimer > 0 ? baseSpeed * 1.72 : baseSpeed;
+
+  let tx = m.x + Math.cos(performance.now() * 0.0005) * 40;
+  let ty = m.y + Math.sin(performance.now() * 0.0004) * 40;
+  if (m.huntTimer > 0 && !p.hidden) { tx = p.x; ty = p.y; }
+
+  const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy) || 1;
+  const mx = m.x + (dx / d) * mSpeed * dt;
+  const my = m.y + (dy / d) * mSpeed * dt;
+  if (!isSolid(mx, m.y)) m.x = mx;
+  if (!isSolid(m.x, my)) m.y = my;
+
+  state.fear = Math.max(0, Math.min(1, (260 - distToPlayer) / 220)) * (p.hidden ? 0.35 : 1);
+  state.shake = Math.max(0, state.shake - dt * 30, state.fear * 3.2);
+  Sound.heartbeat(dt, state.fear);
+
+  if (!p.hidden && distToPlayer < 26) {
+    endGame(false, 'Оно настигло тебя в темноте. Попробуй снова.');
+  }
+
+  // HUD
+  const cnt = state.notes.filter(n => n.collected).length;
+  document.getElementById('hudNotes').textContent = `${cnt} / 6`;
+  document.getElementById('hudBat').style.width = `${p.battery}%`;
+  document.getElementById('hudStam').style.width = `${p.stamina}%`;
+  document.getElementById('hudHide').style.display = p.hidden ? 'flex' : 'none';
+}
+
+function draw() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr; canvas.height = h * dpr;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#050608';
+  ctx.fillRect(0, 0, w, h);
+  if (!state) return;
+
+  const p = state.player, m = state.monster;
+  const sx = (Math.random() - 0.5) * state.shake;
+  const sy = (Math.random() - 0.5) * state.shake;
+  const camX = p.x - w / 2 + sx;
+  const camY = p.y - h / 2 + sy;
+
+  ctx.save();
+  ctx.translate(-camX, -camY);
+
+  // Карта
+  for (let y = 0; y < MAP.length; y++) {
+    for (let x = 0; x < MAP[y].length; x++) {
+      const t = MAP[y][x];
+      const px = x * TILE, py = y * TILE;
+      if (t === 1) {
+        ctx.fillStyle = '#1b2029';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.strokeStyle = '#11151c';
+        ctx.strokeRect(px, py, TILE, TILE);
+      } else {
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#11141a' : '#0e1116';
+        ctx.fillRect(px, py, TILE, TILE);
+        if (t === 2) {
+          ctx.fillStyle = '#3f2e21';
+          ctx.fillRect(px + 8, py + 8, TILE - 16, TILE - 16);
+          ctx.strokeStyle = '#78573d';
+          ctx.strokeRect(px + 8, py + 8, TILE - 16, TILE - 16);
+        } else if (t === 3) {
+          const ready = state.notes.every(n => n.collected);
+          ctx.fillStyle = ready ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.22)';
+          ctx.fillRect(px + 4, py + 4, TILE - 8, TILE - 8);
+          ctx.fillStyle = ready ? '#34d399' : '#f87171';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('ВЫХОД', px + TILE / 2, py + TILE / 2 + 4);
+        }
+      }
+    }
+  }
+
+  // Записки и батарейки
+  state.notes.forEach(n => {
+    if (n.collected) return;
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(n.x - 7, n.y - 9, 14, 18);
+  });
+  state.batteries.forEach(b => {
+    if (b.taken) return;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // Монстр
+  const mDist = Math.hypot(p.x - m.x, p.y - m.y);
+  if (mDist < 340 || m.huntTimer > 0) {
+    ctx.fillStyle = m.huntTimer > 0 ? '#ef4444' : '#7f1d1d';
+    ctx.beginPath(); ctx.arc(m.x, m.y, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(m.x - 5, m.y - 3, 3, 0, Math.PI * 2); ctx.arc(m.x + 5, m.y - 3, 3, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Игрок
+  if (!p.hidden) {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.restore();
+
+  // Тьма и луч фонаря
+  const dark = document.createElement('canvas');
+  dark.width = w; dark.height = h;
+  const dctx = dark.getContext('2d');
+  dctx.fillStyle = p.hidden ? 'rgba(3,4,7,0.95)' : 'rgba(3,4,7,0.92)';
+  dctx.fillRect(0, 0, w, h);
+
+  dctx.globalCompositeOperation = 'destination-out';
+  const px = p.x - camX, py = p.y - camY;
+
+  // Слабое свечение вокруг игрока
+  const amb = dctx.createRadialGradient(px, py, 8, px, py, p.hidden ? 36 : 82);
+  amb.addColorStop(0, 'rgba(0,0,0,0.95)');
+  amb.addColorStop(1, 'rgba(0,0,0,0)');
+  dctx.fillStyle = amb;
+  dctx.beginPath(); dctx.arc(px, py, 90, 0, Math.PI * 2); dctx.fill();
+
+  // Конус фонаря
+  if (p.lightOn && !p.hidden) {
+    const flicker = 0.94 + Math.random() * 0.06;
+    const len = 300 * flicker;
+    const grad = dctx.createRadialGradient(px, py, 10, px, py, len);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    dctx.fillStyle = grad;
+    dctx.beginPath();
+    dctx.moveTo(px, py);
+    dctx.arc(px, py, len, p.angle - 0.44, p.angle + 0.44);
+    dctx.closePath();
+    dctx.fill();
+  }
+
+  ctx.drawImage(dark, 0, 0);
+
+  // Красный пульс при близости монстра
+  if (state.fear > 0.15) {
+    const vig = ctx.createRadialGradient(w/2, h/2, w*0.2, w/2, h/2, w*0.65);
+    vig.addColorStop(0, 'rgba(185,28,28,0)');
+    vig.addColorStop(1, `rgba(185,28,28,${state.fear * 0.42})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+// Управление
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyF' && state && !state.player.hidden) {
+    Sound.init(); Sound.click();
+    state.player.lightOn = !state.player.lightOn;
+  }
+  if (e.code === 'KeyE') interact();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.active = true;
+});
+document.getElementById('btnLight').onclick = () => {
+  if (!state || state.player.hidden) return;
+  Sound.init(); Sound.click(); state.player.lightOn = !state.player.lightOn;
+};
+document.getElementById('btnMute').onclick = () => Sound.toggle();
+document.getElementById('btnStart').onclick = () => { Sound.init(); Sound.click(); resetGame(); };
+
+// Тач-джойстик
+let joyVec = { x: 0, y: 0 }, touchRun = false;
+const joy = document.getElementById('joy'), knob = document.getElementById('joyKnob');
+joy.addEventListener('pointermove', e => {
+  if (e.buttons === 0 && e.pointerType === 'mouse') return;
+  const r = joy.getBoundingClientRect();
+  let dx = e.clientX - (r.left + r.width / 2);
+  let dy = e.clientY - (r.top + r.height / 2);
+  const max = 34, d = Math.hypot(dx, dy);
+  if (d > max) { dx = dx / d * max; dy = dy / d * max; }
+  knob.style.transform = `translate(${dx}px,${dy}px)`;
+  joyVec = { x: dx / max, y: dy / max };
+});
+const resetJoy = () => { knob.style.transform = ''; joyVec = { x: 0, y: 0 }; };
+joy.addEventListener('pointerup', resetJoy); joy.addEventListener('pointercancel', resetJoy);
+document.getElementById('tAct').onclick = interact;
+document.getElementById('tRun').onpointerdown = () => touchRun = true;
+document.getElementById('tRun').onpointerup = () => touchRun = false;
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
